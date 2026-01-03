@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Re Protocol — Catastrophe Risk Markets</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          },
+          colors: {
+            surface: { 0: '#09090b', 1: '#0f0f12', 2: '#18181b', 3: '#27272a' },
+            cap: { DEFAULT: '#22c55e', dim: '#16a34a' },
+            prot: { DEFAULT: '#f59e0b', dim: '#d97706' },
+            up: '#22c55e',
+            down: '#ef4444',
+            border: 'rgba(255,255,255,0.08)'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none !important; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    html { scroll-behavior: smooth; }
+    body { padding-bottom: env(safe-area-inset-bottom); }
+
+    @keyframes flash-up { 0%, 100% { background-color: transparent; } 50% { background-color: rgba(34, 197, 94, 0.15); } }
+    @keyframes flash-down { 0%, 100% { background-color: transparent; } 50% { background-color: rgba(239, 68, 68, 0.15); } }
+    .flash-up { animation: flash-up 0.4s ease-out; }
+    .flash-down { animation: flash-down 0.4s ease-out; }
+
+    @keyframes pulse-live { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .pulse-live { animation: pulse-live 2s ease-in-out infinite; }
+
+    @keyframes slide-in { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: translateX(0); } }
+    .slide-in { animation: slide-in 0.3s ease-out; }
+  </style>
+</head>
+<body class="bg-surface-0 text-white font-sans antialiased min-h-screen" x-data="app()" x-init="init()">
+
+  <!-- Header -->
+  <header class="border-b border-border sticky top-0 bg-surface-0/95 backdrop-blur-xl z-40">
+    <div class="max-w-6xl mx-auto h-14 px-4 flex items-center justify-between">
+      <div class="flex items-center gap-4 md:gap-6">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-md bg-gradient-to-br from-cap to-emerald-600 flex items-center justify-center text-xs font-bold text-black">Re</div>
+          <span class="font-semibold text-white/90 text-sm hidden sm:block">Protocol</span>
+        </div>
+        <nav class="hidden md:flex gap-1">
+          <button class="px-3 py-1.5 rounded-md bg-white/[0.06] text-xs text-white font-medium">Markets</button>
+          <button @click="showLearn = true" class="px-3 py-1.5 rounded-md text-white/40 hover:text-white/60 text-xs font-medium transition">How It Works</button>
+          <button @click="showApi = true" class="px-3 py-1.5 rounded-md text-white/40 hover:text-white/60 text-xs font-medium transition">API</button>
+        </nav>
+      </div>
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="flex items-center gap-1.5 px-2 py-1 rounded bg-surface-2">
+          <div class="w-1.5 h-1.5 rounded-full bg-cap pulse-live"></div>
+          <span class="text-[10px] font-medium text-white/50 uppercase tracking-wider">Live</span>
+        </div>
+        <template x-if="connected">
+          <div class="flex items-center gap-2 sm:gap-3">
+            <span class="text-xs sm:text-sm font-mono text-white/60" x-text="'$' + balance.toLocaleString()"></span>
+            <button @click="showProfile = !showProfile" class="w-8 h-8 rounded-full bg-gradient-to-br from-cap/30 to-cap/10 border border-cap/20 hover:border-cap/40 transition"></button>
+          </div>
+        </template>
+        <template x-if="!connected">
+          <button @click="connect()" class="px-3 sm:px-4 py-1.5 rounded-md bg-white text-black text-xs font-semibold hover:bg-white/90 transition">
+            Connect
+          </button>
+        </template>
+      </div>
+    </div>
+  </header>
+
+  <!-- Profile Dropdown -->
+  <div x-show="showProfile && connected" x-cloak @click.away="showProfile = false"
+       class="fixed top-16 right-4 w-48 p-3 rounded-xl bg-surface-1 border border-border shadow-2xl z-50"
+       x-transition:enter="transition ease-out duration-150"
+       x-transition:enter-start="opacity-0 scale-95"
+       x-transition:enter-end="opacity-100 scale-100">
+    <div class="text-xs text-white/40 mb-2">Connected</div>
+    <div class="font-mono text-sm mb-3 truncate">0x7a3...f92d</div>
+    <button @click="disconnect()" class="w-full py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-white/60 transition">Disconnect</button>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto px-4 py-4 sm:py-6 pb-32">
+
+    <!-- Market Selector -->
+    <section class="mb-4 -mx-4 px-4 overflow-x-auto scrollbar-hide">
+      <div class="flex gap-2 min-w-max pb-2">
+        <template x-for="(m, idx) in markets" :key="m.id">
+          <button @click="switchMarket(idx)"
+            class="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-all whitespace-nowrap"
+            :class="marketIdx === idx ? 'bg-white/[0.06] border-white/20 text-white' : 'border-transparent text-white/40 hover:text-white/60 hover:bg-white/[0.03]'">
+            <span x-text="m.icon"></span>
+            <span x-text="m.shortName"></span>
+            <span class="text-xs font-mono px-1.5 py-0.5 rounded"
+              :class="marketIdx === idx ? (m.baseProt > 0.15 ? 'bg-prot/20 text-prot' : 'bg-white/10 text-white/50') : 'bg-white/5 text-white/30'"
+              x-text="(m.baseProt * 100).toFixed(0) + '%'"></span>
+          </button>
+        </template>
+      </div>
+    </section>
+
+    <!-- Market Question Box -->
+    <section class="mb-6 p-4 sm:p-5 rounded-xl bg-gradient-to-br from-surface-1 to-surface-2 border border-border">
+      <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <div class="flex-1">
+          <div class="flex items-center gap-2 flex-wrap mb-3">
+            <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-cap/10 text-cap border border-cap/20">Active Market</span>
+            <span class="text-xs text-white/40" x-text="market.name"></span>
+            <span class="text-xs text-white/30">•</span>
+            <span class="text-xs text-white/40" x-text="'Resolves ' + market.resolution"></span>
+          </div>
+          <h1 class="text-lg sm:text-xl md:text-2xl font-semibold leading-tight mb-3" x-text="market.question"></h1>
+          <p class="text-sm text-white/50 leading-relaxed max-w-2xl" x-html="market.description"></p>
+        </div>
+        <div class="flex items-center gap-4 sm:gap-6 lg:text-right">
+          <div>
+            <div class="text-white/40 text-xs mb-1">Market Probability</div>
+            <div class="text-2xl font-bold text-prot" x-text="(livePrices.prot * 100).toFixed(0) + '%'"></div>
+          </div>
+          <div class="w-px h-10 bg-border hidden sm:block"></div>
+          <div class="hidden sm:block">
+            <div class="text-white/40 text-xs mb-1">Total Capacity</div>
+            <div class="text-2xl font-bold" x-text="'$' + (market.capacity / 1000000) + 'M'"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settlement Banner -->
+    <template x-if="settled">
+      <div class="mb-6 p-4 rounded-xl border-2" :class="winner === 'protection' ? 'bg-prot/10 border-prot' : 'bg-cap/10 border-cap'">
+        <div class="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <div class="font-semibold" :class="winner === 'protection' ? 'text-prot' : 'text-cap'" x-text="winner === 'protection' ? 'Market Resolved: Trigger Conditions Met' : 'Market Resolved: No Qualifying Event'"></div>
+            <div class="text-sm text-white/50 mt-1" x-text="winner === 'protection' ? storm.name + ' (Category ' + storm.cat + ') made Florida landfall with $' + storm.pcs + 'B in insured losses' : 'Hurricane season ended without trigger conditions being met. Capacity providers receive full principal plus yield.'"></div>
+          </div>
+          <template x-if="hasSettleablePositions">
+            <button @click="claimWinnings()" class="px-4 py-2 rounded-lg font-semibold text-sm text-black" :class="winner === 'protection' ? 'bg-prot' : 'bg-cap'">
+              Claim Settlement
+            </button>
+          </template>
+        </div>
+      </div>
+    </template>
+
+    <!-- Two Position Cards -->
+    <section class="grid sm:grid-cols-2 gap-3 sm:gap-4 mb-6">
+
+      <!-- Capacity Provider Card (NO) -->
+      <div :class="[capFlash, flowType === 'capacity' ? 'border-cap ring-1 ring-cap/30' : 'border-border hover:border-cap/30']"
+           class="relative p-4 sm:p-5 rounded-xl bg-surface-1 border-2 transition-all">
+
+        <div class="flex items-start justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-cap/20 flex items-center justify-center flex-shrink-0">
+              <svg class="w-5 h-5 text-cap" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm sm:text-base">Provide Capacity</div>
+              <div class="text-[11px] sm:text-xs text-white/40">Earn yield by underwriting risk</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Yield Display -->
+        <div class="p-3 rounded-lg bg-cap/5 border border-cap/20 mb-4">
+          <div class="flex items-baseline justify-between mb-1">
+            <span class="text-xs text-white/50">Projected Yield</span>
+            <div class="text-right">
+              <span class="text-2xl font-bold text-cap" x-text="capApy.toFixed(0) + '%'"></span>
+              <span class="text-xs text-cap/70 ml-1">APY</span>
+            </div>
+          </div>
+          <div class="text-[11px] text-white/40">
+            <span x-text="capReturnPercent.toFixed(1) + '%'"></span> over <span x-text="daysRemaining"></span> days remaining
+          </div>
+        </div>
+
+        <!-- Price Row -->
+        <div class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-2 mb-3 text-sm">
+          <span class="text-white/50">Token Price</span>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-medium" x-text="'$' + livePrices.cap.toFixed(3)"></span>
+            <span :class="capChange >= 0 ? 'text-up' : 'text-down'" class="text-xs font-mono" x-text="(capChange >= 0 ? '+' : '') + capChange.toFixed(3)"></span>
+          </div>
+        </div>
+
+        <!-- Scenario -->
+        <div class="text-xs text-white/50 mb-4 px-1 space-y-1">
+          <div class="flex justify-between">
+            <span>If no qualifying hurricane:</span>
+            <span class="text-cap font-medium">Receive $1.00 per token</span>
+          </div>
+          <div class="flex justify-between">
+            <span>If trigger conditions met:</span>
+            <span class="text-white/40">Tokens settle at $0.00</span>
+          </div>
+        </div>
+
+        <!-- CTA -->
+        <button @click="openPosition('capacity')" :disabled="settled"
+          class="w-full py-3 sm:py-3.5 rounded-xl font-semibold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          :class="flowType === 'capacity' ? 'bg-cap text-black' : 'bg-cap/10 text-cap hover:bg-cap/20 border border-cap/30'">
+          <span x-text="flowType === 'capacity' ? 'Selected' : (connected ? 'Provide Capacity' : 'Connect to Provide Capacity')"></span>
+        </button>
+      </div>
+
+      <!-- Protection Buyer Card (YES) -->
+      <div :class="[protFlash, flowType === 'protection' ? 'border-prot ring-1 ring-prot/30' : 'border-border hover:border-prot/30']"
+           class="relative p-4 sm:p-5 rounded-xl bg-surface-1 border-2 transition-all">
+
+        <div class="flex items-start justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-prot/20 flex items-center justify-center flex-shrink-0">
+              <svg class="w-5 h-5 text-prot" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm sm:text-base">Get Protection</div>
+              <div class="text-[11px] sm:text-xs text-white/40">Hedge your Florida exposure</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payout Display -->
+        <div class="p-3 rounded-lg bg-prot/5 border border-prot/20 mb-4">
+          <div class="flex items-baseline justify-between mb-1">
+            <span class="text-xs text-white/50">Protection Multiple</span>
+            <div class="text-right">
+              <span class="text-2xl font-bold text-prot" x-text="protMultiple + '×'"></span>
+              <span class="text-xs text-prot/70 ml-1">payout</span>
+            </div>
+          </div>
+          <div class="text-[11px] text-white/40">
+            $1,000 premium provides <span class="text-prot" x-text="'$' + (1000 / livePrices.prot).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')"></span> coverage
+          </div>
+        </div>
+
+        <!-- Price Row -->
+        <div class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-2 mb-3 text-sm">
+          <span class="text-white/50">Token Price</span>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-medium" x-text="'$' + livePrices.prot.toFixed(3)"></span>
+            <span :class="protChange >= 0 ? 'text-up' : 'text-down'" class="text-xs font-mono" x-text="(protChange >= 0 ? '+' : '') + protChange.toFixed(3)"></span>
+          </div>
+        </div>
+
+        <!-- Scenario -->
+        <div class="text-xs text-white/50 mb-4 px-1 space-y-1">
+          <div class="flex justify-between">
+            <span>If trigger conditions met:</span>
+            <span class="text-prot font-medium">Receive $1.00 per token</span>
+          </div>
+          <div class="flex justify-between">
+            <span>If no qualifying hurricane:</span>
+            <span class="text-white/40">Tokens settle at $0.00</span>
+          </div>
+        </div>
+
+        <!-- CTA -->
+        <button @click="openPosition('protection')" :disabled="settled"
+          class="w-full py-3 sm:py-3.5 rounded-xl font-semibold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          :class="flowType === 'protection' ? 'bg-prot text-black' : 'bg-prot/10 text-prot hover:bg-prot/20 border border-prot/30'">
+          <span x-text="flowType === 'protection' ? 'Selected' : (connected ? 'Get Protection' : 'Connect to Get Protection')"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Your Positions -->
+    <template x-if="connected && hasPositions">
+      <section class="mb-6">
+        <div class="p-4 sm:p-5 rounded-xl bg-surface-1 border border-border">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold">Your Positions</h3>
+            <div class="text-xs text-white/40">
+              Portfolio value: <span class="text-white/70 font-mono" x-text="'$' + totalPositionValue.toFixed(2)"></span>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <!-- Capacity Position -->
+            <template x-if="positions[market.id + '-capacity']">
+              <div class="p-3 sm:p-4 rounded-xl bg-cap/5 border border-cap/20">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 mb-2">
+                      <span class="px-2 py-0.5 rounded text-xs font-semibold bg-cap/20 text-cap">Capacity</span>
+                      <span class="text-sm font-medium">Underwriting Position</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 text-xs">
+                      <div>
+                        <div class="text-white/40 mb-0.5">Tokens</div>
+                        <div class="font-mono" x-text="positions[market.id + '-capacity'].amount.toLocaleString()"></div>
+                      </div>
+                      <div>
+                        <div class="text-white/40 mb-0.5">Avg Cost</div>
+                        <div class="font-mono" x-text="'$' + positions[market.id + '-capacity'].avgPrice.toFixed(3)"></div>
+                      </div>
+                      <div>
+                        <div class="text-white/40 mb-0.5">Market Value</div>
+                        <div class="font-mono" x-text="'$' + (positions[market.id + '-capacity'].amount * livePrices.cap).toFixed(2)"></div>
+                      </div>
+                      <div>
+                        <div class="text-white/40 mb-0.5">Unrealized P&L</div>
+                        <div class="font-mono" :class="capPnl.pnl >= 0 ? 'text-up' : 'text-down'" x-text="(capPnl.pnl >= 0 ? '+' : '') + '$' + capPnl.pnl.toFixed(2) + ' (' + capPnl.pnlPercent.toFixed(1) + '%)'"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <button @click="startClose('capacity')" :disabled="settled"
+                    class="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-xs font-medium transition disabled:opacity-40 flex-shrink-0">
+                    Close
+                  </button>
+                </div>
+                <div class="mt-3 pt-3 border-t border-cap/10 text-xs text-white/50">
+                  Settlement value if no hurricane: <span class="text-cap font-medium" x-text="'$' + positions[market.id + '-capacity'].amount.toLocaleString()"></span>
+                </div>
+              </div>
+            </template>
+
+            <!-- Protection Position -->
+            <template x-if="positions[market.id + '-protection']">
+              <div class="p-3 sm:p-4 rounded-xl bg-prot/5 border border-prot/20">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 mb-2">
+                      <span class="px-2 py-0.5 rounded text-xs font-semibold bg-prot/20 text-prot">Protection</span>
+                      <span class="text-sm font-medium">Coverage Position</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 text-xs">
+                      <div>
+                        <div class="text-white/40 mb-0.5">Tokens</div>
+                        <div class="font-mono" x-text="positions[market.id + '-protection'].amount.toLocaleString()"></div>
+                      </div>
+                      <div>
+                        <div class="text-white/40 mb-0.5">Premium Paid</div>
+                        <div class="font-mono" x-text="'$' + positions[market.id + '-protection'].avgPrice.toFixed(3)"></div>
+                      </div>
+                      <div>
+                        <div class="text-white/40 mb-0.5">Market Value</div>
+                        <div class="font-mono" x-text="'$' + (positions[market.id + '-protection'].amount * livePrices.prot).toFixed(2)"></div>
+                      </div>
+                      <div>
+                        <div class="text-white/40 mb-0.5">Unrealized P&L</div>
+                        <div class="font-mono" :class="protPnl.pnl >= 0 ? 'text-up' : 'text-down'" x-text="(protPnl.pnl >= 0 ? '+' : '') + '$' + protPnl.pnl.toFixed(2) + ' (' + protPnl.pnlPercent.toFixed(1) + '%)'"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <button @click="startClose('protection')" :disabled="settled"
+                    class="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-border text-xs font-medium transition disabled:opacity-40 flex-shrink-0">
+                    Close
+                  </button>
+                </div>
+                <div class="mt-3 pt-3 border-t border-prot/10 text-xs text-white/50">
+                  Coverage if hurricane triggers: <span class="text-prot font-medium" x-text="'$' + positions[market.id + '-protection'].amount.toLocaleString()"></span>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </section>
+    </template>
+
+    <!-- Content Grid -->
+    <section class="grid lg:grid-cols-3 gap-4 sm:gap-6">
+
+      <!-- Left Column -->
+      <div class="lg:col-span-2 space-y-4 sm:space-y-6">
+
+        <!-- Price Chart -->
+        <div class="p-4 rounded-xl bg-surface-1 border border-border">
+          <div class="flex justify-between items-center mb-4">
+            <span class="text-sm font-medium">30-Day Price History</span>
+            <div class="flex gap-4 text-xs">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-cap rounded"></span><span class="text-white/50">Capacity</span></span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-prot rounded"></span><span class="text-white/50">Protection</span></span>
+            </div>
+          </div>
+          <div class="relative h-40 sm:h-48">
+            <!-- Y-Axis Labels -->
+            <div class="absolute left-0 top-0 bottom-4 w-8 flex flex-col justify-between text-[10px] text-white/30 font-mono">
+              <span>$1.00</span>
+              <span>$0.75</span>
+              <span>$0.50</span>
+              <span>$0.25</span>
+              <span>$0.00</span>
+            </div>
+            <!-- Chart -->
+            <div class="absolute left-10 right-0 top-0 bottom-4">
+              <svg class="w-full h-full" viewBox="0 0 540 160" preserveAspectRatio="none">
+                <!-- Grid lines -->
+                <line x1="0" x2="540" y1="0" y2="0" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+                <line x1="0" x2="540" y1="40" y2="40" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+                <line x1="0" x2="540" y1="80" y2="80" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+                <line x1="0" x2="540" y1="120" y2="120" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+                <line x1="0" x2="540" y1="160" y2="160" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+                <!-- Area fills -->
+                <path :d="capAreaPath" fill="url(#capGradient)" opacity="0.4"/>
+                <path :d="protAreaPath" fill="url(#protGradient)" opacity="0.4"/>
+                <!-- Lines -->
+                <path :d="capLinePath" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round"/>
+                <path :d="protLinePath" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+                <!-- Current price dots -->
+                <circle :cx="540" :cy="scaleY(livePrices.cap)" r="4" fill="#22c55e"/>
+                <circle :cx="540" :cy="scaleY(livePrices.prot)" r="4" fill="#f59e0b"/>
+                <defs>
+                  <linearGradient id="capGradient" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#22c55e" stop-opacity="0.3"/><stop offset="100%" stop-color="#22c55e" stop-opacity="0"/></linearGradient>
+                  <linearGradient id="protGradient" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#f59e0b" stop-opacity="0.3"/><stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/></linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <!-- X-Axis Labels -->
+            <div class="absolute left-10 right-0 bottom-0 flex justify-between text-[10px] text-white/30 font-mono">
+              <span x-text="chartHistory[0]?.date"></span>
+              <span x-text="chartHistory[15]?.date"></span>
+              <span>Today</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Trigger Conditions -->
+        <div class="p-4 sm:p-5 rounded-xl bg-surface-1 border border-border">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-semibold text-sm sm:text-base">Trigger Conditions</h3>
+            <button @click="showLearn = true" class="text-xs text-cap hover:text-cap-dim transition">Learn more →</button>
+          </div>
+          <p class="text-sm text-white/50 mb-4">Protection holders receive payout when <span class="text-white/70 font-medium" x-text="market.triggers.length > 1 ? 'both' : 'the'"></span> condition<span x-show="market.triggers.length > 1">s are</span><span x-show="market.triggers.length === 1"> is</span> verified by oracle:</p>
+          <div class="space-y-2">
+            <template x-for="(trigger, i) in market.triggers" :key="i">
+              <div class="flex items-center gap-3 p-3 rounded-lg bg-surface-2">
+                <div class="w-8 h-8 rounded-lg bg-prot/10 flex items-center justify-center text-prot text-sm font-bold flex-shrink-0" x-text="i + 1"></div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-sm font-medium" x-text="trigger.title"></div>
+                  <div class="text-xs text-white/40 mt-0.5" x-text="trigger.source"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+          <div class="mt-4 p-3 rounded-lg bg-cap/5 border border-cap/20">
+            <div class="flex items-start gap-2">
+              <svg class="w-4 h-4 text-cap flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <div class="text-xs text-white/60" x-text="'If trigger conditions are not met by ' + market.resolution + ', capacity providers receive full settlement at $1.00 per token, representing their principal plus yield.'"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Understanding This Market (Mobile) -->
+        <div class="lg:hidden p-4 rounded-xl bg-surface-1 border border-border">
+          <h3 class="font-semibold mb-3 text-sm">Understanding This Market</h3>
+          <div class="space-y-4 text-sm">
+            <div>
+              <div class="text-cap font-medium mb-1">Capacity Providers</div>
+              <div class="text-xs text-white/50">Earn yield by underwriting catastrophe risk. Your capital backs protection contracts and earns premium income. If no qualifying event occurs, you receive your principal plus earned yield.</div>
+            </div>
+            <div>
+              <div class="text-prot font-medium mb-1">Protection Buyers</div>
+              <div class="text-xs text-white/50">Hedge your exposure by purchasing protection. Pay a premium now to receive a large payout if trigger conditions are met. Ideal for property owners, insurers, or businesses with concentrated geographic risk.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column -->
+      <div class="space-y-4">
+
+        <!-- Live Activity -->
+        <div class="p-4 rounded-xl bg-surface-1 border border-border">
+          <div class="flex justify-between items-center mb-3">
+            <h3 class="text-xs font-medium text-white/50 uppercase tracking-wider">Market Activity</h3>
+            <span class="text-[9px] text-white/30" x-text="lastUpdate"></span>
+          </div>
+          <div class="space-y-1">
+            <template x-for="(trade, i) in recentTrades.slice(0, 8)" :key="i">
+              <div class="flex items-center justify-between text-xs py-1.5" :class="i === 0 && trade.time === 'now' ? 'slide-in' : ''">
+                <div class="flex items-center gap-2">
+                  <div :class="trade.side === 'cap' ? 'bg-cap' : 'bg-prot'" class="w-1.5 h-1.5 rounded-full"></div>
+                  <span class="text-white/70" x-text="trade.side === 'cap' ? 'Capacity' : 'Protection'"></span>
+                  <span class="font-mono text-white/40" x-text="trade.size"></span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono" :class="trade.side === 'cap' ? 'text-cap/70' : 'text-prot/70'" x-text="'$' + trade.price"></span>
+                  <span class="text-white/30 text-[10px]" x-text="trade.time"></span>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Market Stats -->
+        <div class="p-4 rounded-xl bg-surface-1 border border-border">
+          <h3 class="text-xs font-medium text-white/50 uppercase tracking-wider mb-3">Market Statistics</h3>
+          <div class="space-y-2 text-xs">
+            <div class="flex justify-between"><span class="text-white/40">24h Volume</span><span class="font-mono" x-text="'$' + volume24h.toLocaleString()"></span></div>
+            <div class="flex justify-between"><span class="text-white/40">Open Interest</span><span class="font-mono" x-text="'$' + openInterest.toLocaleString()"></span></div>
+            <div class="flex justify-between"><span class="text-white/40">Days Remaining</span><span class="font-mono" x-text="daysRemaining"></span></div>
+            <div class="h-px bg-border my-2"></div>
+            <div class="flex justify-between"><span class="text-white/40">Settlement Oracle</span><span>Chainlink + UMA</span></div>
+            <div class="flex justify-between"><span class="text-white/40">Collateralization</span><span class="text-cap">100%</span></div>
+          </div>
+        </div>
+
+        <!-- Understanding (Desktop) -->
+        <div class="hidden lg:block p-4 rounded-xl bg-surface-1 border border-border">
+          <h3 class="text-xs font-medium text-white/50 uppercase tracking-wider mb-3">Two Sides of the Market</h3>
+          <div class="space-y-3 text-xs">
+            <div>
+              <div class="text-cap font-medium mb-1">Capacity Providers</div>
+              <div class="text-white/50">Earn yield by underwriting risk. Keep principal + yield if no qualifying event.</div>
+            </div>
+            <div>
+              <div class="text-prot font-medium mb-1">Protection Buyers</div>
+              <div class="text-white/50">Hedge your exposure. Pay premium for payout if trigger conditions are met.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Position Entry Drawer -->
+  <div x-show="flowType && connected && !closeMode" x-cloak
+       class="fixed inset-x-0 bottom-0 z-50 safe-bottom"
+       x-transition:enter="transition ease-out duration-300"
+       x-transition:enter-start="translate-y-full"
+       x-transition:enter-end="translate-y-0"
+       x-transition:leave="transition ease-in duration-200"
+       x-transition:leave-start="translate-y-0"
+       x-transition:leave-end="translate-y-full">
+    <div class="bg-surface-1 border-t border-border shadow-2xl">
+      <div class="max-w-2xl mx-auto p-4 sm:p-5">
+
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center"
+                 :class="flowType === 'capacity' ? 'bg-cap/20' : 'bg-prot/20'">
+              <svg x-show="flowType === 'capacity'" class="w-5 h-5 text-cap" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <svg x-show="flowType === 'protection'" class="w-5 h-5 text-prot" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm" x-text="flowType === 'capacity' ? 'Provide Capacity' : 'Purchase Protection'"></div>
+              <div class="text-xs text-white/40" x-text="flowType === 'capacity' ? 'Earn ' + capApy.toFixed(0) + '% APY by underwriting risk' : 'Get ' + protMultiple + '× coverage on your premium'"></div>
+            </div>
+          </div>
+          <button @click="flowType = null; amount = ''" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
+            <svg class="w-4 h-4 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Input Row -->
+        <div class="flex flex-col sm:flex-row gap-3 sm:gap-4">
+          <div class="flex-1">
+            <label class="text-xs text-white/40 mb-1.5 block" x-text="flowType === 'capacity' ? 'Tokens to purchase' : 'Coverage amount (tokens)'"></label>
+            <div class="relative">
+              <input type="number" x-model="amount" placeholder="0" inputmode="decimal"
+                class="w-full bg-surface-2 border border-border rounded-xl px-4 py-3 text-lg sm:text-xl font-mono font-medium focus:outline-none focus:border-white/20 transition">
+            </div>
+            <div class="flex gap-2 mt-2">
+              <button @click="amount = '1000'" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">1,000</button>
+              <button @click="amount = '5000'" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">5,000</button>
+              <button @click="amount = '10000'" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">10,000</button>
+              <button @click="amount = Math.floor(balance / currentPrice).toString()" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">Max</button>
+            </div>
+          </div>
+
+          <!-- Preview & Submit -->
+          <div class="flex gap-3 sm:flex-col sm:w-56">
+            <div class="flex-1 p-3 rounded-xl text-center" :class="flowType === 'capacity' ? 'bg-cap/10' : 'bg-prot/10'">
+              <template x-if="numAmount > 0">
+                <div>
+                  <div class="text-[10px] text-white/50 mb-0.5" x-text="flowType === 'capacity' ? 'Settlement value' : 'Coverage amount'"></div>
+                  <div class="text-lg font-bold font-mono" :class="flowType === 'capacity' ? 'text-cap' : 'text-prot'" x-text="'$' + numAmount.toLocaleString()"></div>
+                </div>
+              </template>
+              <template x-if="numAmount <= 0">
+                <div class="text-sm text-white/30 py-1">Enter amount</div>
+              </template>
+            </div>
+            <button @click="confirmBuy()" :disabled="!canAfford || numAmount <= 0"
+              class="flex-1 sm:flex-none px-6 py-3 rounded-xl font-semibold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              :class="flowType === 'capacity' ? 'bg-cap hover:bg-cap-dim text-black' : 'bg-prot hover:bg-prot-dim text-black'">
+              <span x-text="numAmount > 0 ? (canAfford ? 'Confirm' : 'Insufficient funds') : 'Enter amount'"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Cost Summary -->
+        <div class="flex justify-between items-center mt-3 pt-3 border-t border-border text-xs text-white/40">
+          <span x-text="flowType === 'capacity' ? 'Capital required:' : 'Premium cost:'"> <span class="text-white/60 font-mono" x-text="'$' + cost.toFixed(2)"></span></span>
+          <span>Available: <span class="font-mono" x-text="'$' + balance.toLocaleString()"></span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Close Position Drawer -->
+  <div x-show="closeMode && connected" x-cloak
+       class="fixed inset-x-0 bottom-0 z-50 safe-bottom"
+       x-transition:enter="transition ease-out duration-300"
+       x-transition:enter-start="translate-y-full"
+       x-transition:enter-end="translate-y-0"
+       x-transition:leave="transition ease-in duration-200"
+       x-transition:leave-start="translate-y-0"
+       x-transition:leave-end="translate-y-full">
+    <div class="bg-surface-1 border-t border-border shadow-2xl">
+      <div class="max-w-2xl mx-auto p-4 sm:p-5">
+
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center"
+                 :class="closeMode === 'capacity' ? 'bg-cap/20' : 'bg-prot/20'">
+              <svg x-show="closeMode === 'capacity'" class="w-5 h-5 text-cap" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <svg x-show="closeMode === 'protection'" class="w-5 h-5 text-prot" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </div>
+            <div>
+              <div class="font-semibold text-sm">Close Position</div>
+              <div class="text-xs text-white/40" x-text="'Sell ' + (closeMode === 'capacity' ? 'capacity' : 'protection') + ' tokens at market price'"></div>
+            </div>
+          </div>
+          <button @click="closeMode = null; closeAmount = ''" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition">
+            <svg class="w-4 h-4 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Position Summary -->
+        <div class="p-3 rounded-xl bg-surface-2 mb-4 text-sm">
+          <div class="flex justify-between mb-1">
+            <span class="text-white/50">Current position</span>
+            <span class="font-mono" x-text="closePosition?.amount.toLocaleString() + ' tokens'"></span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-white/50">Market price</span>
+            <span class="font-mono" x-text="'$' + closePrice.toFixed(3)"></span>
+          </div>
+        </div>
+
+        <!-- Amount Input -->
+        <div class="flex flex-col sm:flex-row gap-3 sm:gap-4">
+          <div class="flex-1">
+            <label class="text-xs text-white/40 mb-1.5 block">Tokens to sell</label>
+            <div class="relative">
+              <input type="number" x-model="closeAmount" :placeholder="'Max: ' + (closePosition?.amount || 0)" inputmode="decimal"
+                class="w-full bg-surface-2 border border-border rounded-xl px-4 py-3 text-lg font-mono font-medium focus:outline-none focus:border-white/20 transition">
+            </div>
+            <div class="flex gap-2 mt-2">
+              <button @click="closeAmount = Math.floor((closePosition?.amount || 0) * 0.25).toString()" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">25%</button>
+              <button @click="closeAmount = Math.floor((closePosition?.amount || 0) * 0.5).toString()" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">50%</button>
+              <button @click="closeAmount = Math.floor((closePosition?.amount || 0) * 0.75).toString()" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">75%</button>
+              <button @click="closeAmount = (closePosition?.amount || 0).toString()" class="flex-1 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition">100%</button>
+            </div>
+          </div>
+
+          <!-- Preview & Submit -->
+          <div class="flex gap-3 sm:flex-col sm:w-56">
+            <div class="flex-1 p-3 rounded-xl bg-white/5 text-center">
+              <template x-if="closeNumAmount > 0">
+                <div>
+                  <div class="text-[10px] text-white/50 mb-0.5">You receive</div>
+                  <div class="text-lg font-bold font-mono text-white" x-text="'$' + closeProceeds.toFixed(2)"></div>
+                  <div class="text-[10px] mt-0.5" :class="closePnl >= 0 ? 'text-up' : 'text-down'" x-text="(closePnl >= 0 ? '+' : '') + '$' + closePnl.toFixed(2) + ' P&L'"></div>
+                </div>
+              </template>
+              <template x-if="closeNumAmount <= 0">
+                <div class="text-sm text-white/30 py-1">Enter amount</div>
+              </template>
+            </div>
+            <button @click="confirmClose()" :disabled="!canClose"
+              class="flex-1 sm:flex-none px-6 py-3 rounded-xl font-semibold text-sm bg-white/10 hover:bg-white/15 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+              <span x-text="closeNumAmount > 0 ? (canClose ? 'Confirm Sale' : 'Invalid amount') : 'Enter amount'"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connect Prompt Drawer -->
+  <div x-show="showConnectPrompt" x-cloak
+       class="fixed inset-x-0 bottom-0 z-50"
+       x-transition:enter="transition ease-out duration-300"
+       x-transition:enter-start="translate-y-full"
+       x-transition:enter-end="translate-y-0">
+    <div class="bg-surface-1 border-t border-border shadow-2xl">
+      <div class="max-w-md mx-auto p-5 sm:p-6 text-center">
+        <div class="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
+          <svg class="w-6 h-6 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <h3 class="text-lg font-semibold mb-2">Connect Your Wallet</h3>
+        <p class="text-sm text-white/50 mb-5" x-text="pendingFlow === 'capacity' ? 'Connect to provide capacity and earn yield on your capital' : 'Connect to purchase protection for your Florida exposure'"></p>
+        <div class="flex gap-3">
+          <button @click="showConnectPrompt = false; pendingFlow = null" class="flex-1 py-3 rounded-xl border border-border text-sm font-medium hover:bg-white/5 transition">Cancel</button>
+          <button @click="connect(); flowType = pendingFlow; showConnectPrompt = false; pendingFlow = null"
+                  class="flex-1 py-3 rounded-xl text-black text-sm font-semibold transition"
+                  :class="pendingFlow === 'capacity' ? 'bg-cap hover:bg-cap-dim' : 'bg-prot hover:bg-prot-dim'">
+            Connect Wallet
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Success Modal -->
+  <div x-show="showSuccess" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/80" @click="showSuccess = false"></div>
+    <div class="relative bg-surface-1 border border-border rounded-2xl p-5 sm:p-6 max-w-sm w-full text-center" x-transition>
+      <div :class="lastTrade.type === 'buy' ? (lastTrade.side === 'capacity' ? 'bg-cap/20' : 'bg-prot/20') : 'bg-white/10'" class="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4">
+        <svg class="w-7 h-7" :class="lastTrade.type === 'buy' ? (lastTrade.side === 'capacity' ? 'text-cap' : 'text-prot') : 'text-white'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+      </div>
+      <h3 class="text-xl font-semibold mb-1" x-text="lastTrade.type === 'buy' ? 'Position Opened' : 'Position Closed'"></h3>
+      <p class="text-sm text-white/50 mb-5" x-text="lastTrade.type === 'buy' ? (lastTrade.side === 'capacity' ? 'You are now providing capacity to the Florida hurricane market' : 'You now have protection against Florida hurricane risk') : ('Sold ' + lastTrade.amount?.toLocaleString() + ' ' + (lastTrade.side === 'capacity' ? 'capacity' : 'protection') + ' tokens')"></p>
+      <div class="bg-surface-2 rounded-xl p-4 mb-5 text-left">
+        <template x-if="lastTrade.type === 'buy'">
+          <div>
+            <div class="flex justify-between text-sm mb-2"><span class="text-white/40" x-text="lastTrade.side === 'capacity' ? 'Capital deployed' : 'Premium paid'"></span><span class="font-mono" x-text="'$' + lastTrade.cost?.toFixed(2)"></span></div>
+            <div class="flex justify-between text-sm"><span class="text-white/40" x-text="lastTrade.side === 'capacity' ? 'Settlement value' : 'Coverage amount'"></span><span class="font-mono font-semibold" :class="lastTrade.side === 'capacity' ? 'text-cap' : 'text-prot'" x-text="'$' + lastTrade.tokens?.toLocaleString()"></span></div>
+          </div>
+        </template>
+        <template x-if="lastTrade.type === 'sell'">
+          <div>
+            <div class="flex justify-between text-sm mb-2"><span class="text-white/40">Proceeds received</span><span class="font-mono" x-text="'$' + lastTrade.proceeds?.toFixed(2)"></span></div>
+            <div class="flex justify-between text-sm"><span class="text-white/40">Realized P&L</span><span class="font-mono" :class="lastTrade.pnl >= 0 ? 'text-up' : 'text-down'" x-text="(lastTrade.pnl >= 0 ? '+' : '') + '$' + lastTrade.pnl?.toFixed(2)"></span></div>
+          </div>
+        </template>
+      </div>
+      <button @click="showSuccess = false" class="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-medium transition">Done</button>
+    </div>
+  </div>
+
+  <!-- Learn Modal -->
+  <div x-show="showLearn" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="absolute inset-0 bg-black/80" @click="showLearn = false"></div>
+    <div class="relative bg-surface-1 border border-border rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto my-8">
+      <div class="sticky top-0 bg-surface-1 border-b border-border p-4 sm:p-5 flex justify-between items-center">
+        <h2 class="text-lg font-semibold">How Re Protocol Works</h2>
+        <button @click="showLearn = false" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-4 sm:p-6 space-y-6">
+        <div>
+          <h3 class="font-semibold mb-2">Decentralized Parametric Reinsurance</h3>
+          <p class="text-sm text-white/60 leading-relaxed">Re Protocol creates transparent, fully-collateralized markets for catastrophe risk transfer. Unlike traditional reinsurance, payouts are triggered automatically by predefined, objectively verifiable conditions—eliminating claims disputes and settlement delays.</p>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-cap/5 border border-cap/20">
+            <div class="font-semibold text-cap mb-2">Capacity Providers</div>
+            <p class="text-xs text-white/50 mb-3">Earn attractive yields by underwriting catastrophe risk. Your capital is deployed to back protection contracts, earning premium income when markets resolve without a trigger event.</p>
+            <div class="text-xs text-white/40 space-y-1">
+              <div class="flex gap-2"><span class="text-cap">+</span> Attractive risk-adjusted yields</div>
+              <div class="flex gap-2"><span class="text-cap">+</span> Exit anytime at market price</div>
+              <div class="flex gap-2"><span class="text-white/30">−</span> Capital at risk if trigger occurs</div>
+            </div>
+          </div>
+          <div class="p-4 rounded-xl bg-prot/5 border border-prot/20">
+            <div class="font-semibold text-prot mb-2">Protection Buyers</div>
+            <p class="text-xs text-white/50 mb-3">Hedge your exposure to catastrophe risk. Pay a premium to receive guaranteed payout if predefined trigger conditions are met—ideal for property owners, insurers, or businesses with concentrated exposure.</p>
+            <div class="text-xs text-white/40 space-y-1">
+              <div class="flex gap-2"><span class="text-prot">+</span> Guaranteed payout if triggered</div>
+              <div class="flex gap-2"><span class="text-prot">+</span> No claims process or disputes</div>
+              <div class="flex gap-2"><span class="text-white/30">−</span> Premium lost if no event</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="font-semibold mb-3">Why It's Trustworthy</h3>
+          <div class="space-y-2 text-sm text-white/60">
+            <div class="flex gap-3"><span class="text-cap">✓</span> <strong class="text-white/80">100% Collateralized</strong> — All potential payouts are fully backed by locked capital. No counterparty risk.</div>
+            <div class="flex gap-3"><span class="text-cap">✓</span> <strong class="text-white/80">Immutable Contracts</strong> — Terms cannot be changed after market creation. What you see is what you get.</div>
+            <div class="flex gap-3"><span class="text-cap">✓</span> <strong class="text-white/80">Oracle Verified</strong> — Settlement determined by Chainlink + UMA using official government data sources.</div>
+            <div class="flex gap-3"><span class="text-cap">✓</span> <strong class="text-white/80">Instant Settlement</strong> — No waiting for claims processing. Payouts distributed automatically when conditions verify.</div>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="font-semibold mb-3">Frequently Asked Questions</h3>
+          <div class="space-y-4 text-sm">
+            <div>
+              <div class="text-white/80 font-medium mb-1">How are trigger conditions verified?</div>
+              <div class="text-white/50">Decentralized oracles (Chainlink + UMA) verify outcomes using official data from NOAA (hurricane classification) and PCS (insured loss estimates). Multiple independent data sources ensure accuracy.</div>
+            </div>
+            <div>
+              <div class="text-white/80 font-medium mb-1">Can I exit my position early?</div>
+              <div class="text-white/50">Yes. You can sell your tokens back to the market at any time before settlement. The price depends on current market conditions and time remaining until resolution.</div>
+            </div>
+            <div>
+              <div class="text-white/80 font-medium mb-1">What happens at settlement?</div>
+              <div class="text-white/50">If trigger conditions are met, protection tokens settle at $1.00 each (capacity tokens at $0.00). If not triggered, capacity tokens settle at $1.00 each (protection tokens at $0.00). Settlement is automatic and immediate.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Modal -->
+  <div x-show="showApi" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="absolute inset-0 bg-black/80" @click="showApi = false"></div>
+    <div class="relative bg-surface-1 border border-border rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto my-8">
+      <div class="sticky top-0 bg-surface-1 border-b border-border p-4 sm:p-5 flex justify-between items-center">
+        <h2 class="text-lg font-semibold">API Documentation</h2>
+        <button @click="showApi = false" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center">&times;</button>
+      </div>
+      <div class="p-4 sm:p-6 space-y-6">
+        <div>
+          <p class="text-sm text-white/50 mb-4">Integrate Re Protocol markets into your applications. Real-time pricing, order execution, and settlement data available via REST and WebSocket APIs.</p>
+          <div class="text-xs text-white/40 uppercase tracking-wider mb-2">Base URL</div>
+          <code class="block p-3 rounded-lg bg-surface-2 text-cap font-mono text-sm">https://api.re.xyz/v1</code>
+        </div>
+        <div class="space-y-3">
+          <div class="p-3 rounded-lg bg-surface-2">
+            <div class="flex items-center gap-2 mb-1"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cap/20 text-cap">GET</span><code class="text-sm font-mono">/markets</code></div>
+            <p class="text-xs text-white/50">List all active markets with current prices, volume, and open interest</p>
+          </div>
+          <div class="p-3 rounded-lg bg-surface-2">
+            <div class="flex items-center gap-2 mb-1"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cap/20 text-cap">GET</span><code class="text-sm font-mono">/markets/{id}/orderbook</code></div>
+            <p class="text-xs text-white/50">Real-time orderbook with bid/ask depth</p>
+          </div>
+          <div class="p-3 rounded-lg bg-surface-2">
+            <div class="flex items-center gap-2 mb-1"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400">POST</span><code class="text-sm font-mono">/markets/{id}/orders</code></div>
+            <p class="text-xs text-white/50">Submit orders (requires EIP-712 signature)</p>
+          </div>
+          <div class="p-3 rounded-lg bg-surface-2">
+            <div class="flex items-center gap-2 mb-1"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-400">WS</span><code class="text-sm font-mono">wss://ws.re.xyz/v1/stream</code></div>
+            <p class="text-xs text-white/50">Real-time price updates and trade notifications</p>
+          </div>
+        </div>
+        <p class="text-sm text-white/50">Contact <span class="text-cap">developers@re.xyz</span> for API keys and comprehensive documentation.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Demo Controls -->
+  <button x-show="!showDemo" @click="showDemo = true" class="fixed bottom-4 left-4 px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-[10px] text-white/40 hover:text-white/60 transition z-30">Demo</button>
+  <div x-show="showDemo" x-cloak class="fixed bottom-4 left-4 w-72 p-4 rounded-xl bg-surface-1 border border-border shadow-2xl z-30">
+    <div class="flex justify-between items-center mb-3">
+      <span class="text-xs font-medium text-white/60">Scenario Simulator</span>
+      <button @click="showDemo = false" class="text-white/40 hover:text-white/60 text-sm">&times;</button>
+    </div>
+    <p class="text-[11px] text-white/40 mb-3">Simulate a hurricane event to see how the market settles.</p>
+    <div class="space-y-2 mb-3">
+      <input type="text" x-model="storm.name" placeholder="Storm name (e.g., Milton)" class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border text-xs">
+      <div class="grid grid-cols-3 gap-2">
+        <select x-model="storm.cat" class="px-2 py-2 rounded-lg bg-surface-2 border border-border text-xs">
+          <option value="0">Category</option><option value="1">Cat 1</option><option value="2">Cat 2</option><option value="3">Cat 3</option><option value="4">Cat 4</option><option value="5">Cat 5</option>
+        </select>
+        <button @click="storm.landed = !storm.landed" :class="storm.landed ? 'border-prot text-prot bg-prot/10' : 'border-border text-white/40'" class="px-2 py-2 rounded-lg border text-[10px] transition">FL Landfall</button>
+        <input type="number" x-model="storm.pcs" placeholder="PCS $B" class="px-2 py-2 rounded-lg bg-surface-2 border border-border text-xs">
+      </div>
+    </div>
+    <div class="p-2 rounded-lg bg-surface-2 mb-3 text-xs">
+      <div class="flex items-center gap-2">
+        <div class="w-2 h-2 rounded-full" :class="triggerMet ? 'bg-prot' : 'bg-white/20'"></div>
+        <span :class="triggerMet ? 'text-prot' : 'text-white/40'" x-text="triggerMet ? 'Trigger conditions MET — protection pays out' : 'Trigger NOT met — capacity keeps yield'"></span>
+      </div>
+    </div>
+    <div class="flex gap-2">
+      <button @click="handleSettle()" :disabled="settled" class="flex-1 py-2 rounded-lg border text-xs font-medium transition" :class="settled ? 'border-border text-white/30' : 'border-border text-white/60 hover:bg-white/5'">Settle Market</button>
+      <button @click="handleReset()" class="flex-1 py-2 rounded-lg border border-border text-xs font-medium text-white/60 hover:bg-white/5 transition">Reset</button>
+    </div>
+  </div>
+
+  <!-- Mobile Nav -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-surface-0/95 backdrop-blur-xl border-t border-border z-30 safe-bottom" x-show="!flowType && !closeMode && !showConnectPrompt">
+    <div class="flex justify-around py-2">
+      <button class="flex flex-col items-center gap-0.5 px-4 py-2 text-white/80">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        <span class="text-[10px]">Markets</span>
+      </button>
+      <button @click="showLearn = true" class="flex flex-col items-center gap-0.5 px-4 py-2 text-white/40">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span class="text-[10px]">Learn</span>
+      </button>
+      <button @click="showApi = true" class="flex flex-col items-center gap-0.5 px-4 py-2 text-white/40">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+        <span class="text-[10px]">API</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    function app() {
+      const seededRandom = (seed) => { const x = Math.sin(seed) * 10000; return x - Math.floor(x); };
+      const generateHistory = (baseCap, baseProt, seed = 42) => {
+        const data = []; let cap = baseCap - 0.04; let prot = baseProt + 0.04;
+        for (let i = 30; i >= 0; i--) {
+          const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+          cap += (baseCap - cap) * 0.06 + (seededRandom(seed + i * 2) - 0.5) * 0.008;
+          prot += (baseProt - prot) * 0.06 + (seededRandom(seed + i * 2 + 1) - 0.5) * 0.008;
+          cap = Math.max(0.85, Math.min(0.95, cap)); prot = Math.max(0.05, Math.min(0.15, prot));
+          data.push({ date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), cap: parseFloat(cap.toFixed(4)), prot: parseFloat(prot.toFixed(4)) });
+        }
+        return data;
+      };
+
+      return {
+        connected: false, balance: 100000, marketIdx: 0, flowType: null, amount: '',
+        closeMode: null, closeAmount: '', positions: {},
+        showDemo: false, showSuccess: false, showLearn: false, showApi: false, showConnectPrompt: false, showProfile: false,
+        pendingFlow: null, settled: false, winner: null,
+        storm: { name: '', cat: 0, landed: false, pcs: '' }, lastTrade: {},
+        livePrices: { cap: 0.900, prot: 0.100 }, prevPrices: { cap: 0.900, prot: 0.100 },
+        capChange: 0, protChange: 0, capFlash: '', protFlash: '', lastUpdate: 'now',
+        recentTrades: [], volume24h: 2847500, openInterest: 38420000, chartHistory: [],
+        daysRemaining: 91,
+
+        markets: [
+          {
+            id: 'fl-hurricane',
+            shortName: 'FL Hurricane',
+            icon: '🌀',
+            name: 'Florida Hurricane Season 2025',
+            question: 'Will a Category 3+ hurricane make Florida landfall with $5B+ insured losses?',
+            description: 'This parametric reinsurance market allows you to <span class="text-cap">provide capacity</span> and earn yield, or <span class="text-prot">purchase protection</span> against Florida hurricane risk. All positions are 100% collateralized with automatic settlement via decentralized oracles.',
+            resolution: 'Oct 31, 2025',
+            days: 91,
+            capacity: 40000000,
+            baseCap: 0.90,
+            baseProt: 0.10,
+            seed: 42,
+            triggers: [
+              { title: 'Category 3+ Hurricane Makes Florida Landfall', source: 'Sustained winds ≥111 mph as classified by NOAA National Hurricane Center' },
+              { title: 'Insured Losses Exceed $5 Billion', source: 'Industry loss estimate published by PCS (Property Claim Services)' }
+            ]
+          },
+          {
+            id: 'ca-earthquake',
+            shortName: 'CA Earthquake',
+            icon: '🌋',
+            name: 'California Earthquake 2025',
+            question: 'Will a M7.0+ earthquake strike within 100km of Los Angeles?',
+            description: 'This parametric market covers major seismic events in the greater Los Angeles metropolitan area. <span class="text-cap">Capacity providers</span> earn yield by underwriting earthquake risk, while <span class="text-prot">protection buyers</span> can hedge their California real estate exposure.',
+            resolution: 'Dec 31, 2025',
+            days: 152,
+            capacity: 75000000,
+            baseCap: 0.94,
+            baseProt: 0.06,
+            seed: 73,
+            triggers: [
+              { title: 'Magnitude 7.0+ Earthquake Within 100km of Downtown LA', source: 'USGS ShakeMap confirmed earthquake parameters' },
+              { title: 'Insured Losses Exceed $10 Billion', source: 'California Earthquake Authority loss assessment' }
+            ]
+          },
+          {
+            id: 'ca-wildfire',
+            shortName: 'CA Wildfire',
+            icon: '🔥',
+            name: 'California Wildfire Season 2025',
+            question: 'Will a wildfire burn 100,000+ acres in Southern California with $3B+ losses?',
+            description: 'Coverage for major wildfire events in Southern California during peak fire season. <span class="text-cap">Provide capacity</span> to earn premium income, or <span class="text-prot">purchase protection</span> to hedge property and business exposure in high-risk fire zones.',
+            resolution: 'Nov 30, 2025',
+            days: 122,
+            capacity: 35000000,
+            baseCap: 0.82,
+            baseProt: 0.18,
+            seed: 156,
+            triggers: [
+              { title: 'Single Fire Event Burns 100,000+ Acres in SoCal', source: 'CAL FIRE incident reporting and perimeter mapping' },
+              { title: 'Insured Losses Exceed $3 Billion', source: 'California Department of Insurance loss data' }
+            ]
+          },
+          {
+            id: 'jp-earthquake',
+            shortName: 'Japan Quake',
+            icon: '🗾',
+            name: 'Japan Major Earthquake 2025',
+            question: 'Will a M7.5+ earthquake strike the Greater Tokyo or Osaka regions?',
+            description: 'Parametric coverage for major seismic events in Japan\'s most densely populated regions. <span class="text-cap">Capacity providers</span> earn attractive yields on this historically low-probability event, while <span class="text-prot">protection buyers</span> can hedge significant Japanese exposure.',
+            resolution: 'Dec 31, 2025',
+            days: 152,
+            capacity: 120000000,
+            baseCap: 0.96,
+            baseProt: 0.04,
+            seed: 289,
+            triggers: [
+              { title: 'Magnitude 7.5+ Earthquake in Greater Tokyo or Osaka Metro', source: 'Japan Meteorological Agency seismic data' },
+              { title: 'Insured Losses Exceed $25 Billion', source: 'General Insurance Association of Japan loss assessment' }
+            ]
+          },
+          {
+            id: 'eu-windstorm',
+            shortName: 'EU Windstorm',
+            icon: '💨',
+            name: 'European Windstorm Season 2025',
+            question: 'Will a major windstorm cause €5B+ insured losses across Western Europe?',
+            description: 'Coverage for extratropical cyclones affecting the UK, France, Germany, and the Benelux region. <span class="text-cap">Provide capacity</span> during winter storm season, or <span class="text-prot">purchase protection</span> for European property portfolios.',
+            resolution: 'Mar 31, 2026',
+            days: 243,
+            capacity: 55000000,
+            baseCap: 0.88,
+            baseProt: 0.12,
+            seed: 412,
+            triggers: [
+              { title: 'Named Storm with 150km/h+ Gusts Across Multiple Countries', source: 'EUMETNET severe weather classification' },
+              { title: 'Insured Losses Exceed €5 Billion', source: 'PERILS AG industry loss index' }
+            ]
+          }
+        ],
+
+        init() { this.loadMarket(); this.generateInitialTrades(); this.startPriceTicker(); this.startTradeTicker(); },
+
+        loadMarket() {
+          this.chartHistory = generateHistory(this.market.baseCap, this.market.baseProt, this.market.seed);
+          this.livePrices = { cap: this.chartHistory[this.chartHistory.length - 1].cap, prot: this.chartHistory[this.chartHistory.length - 1].prot };
+          this.prevPrices = { ...this.livePrices };
+          this.daysRemaining = this.market.days;
+        },
+
+        generateInitialTrades() { this.recentTrades = []; for (let i = 0; i < 15; i++) { this.recentTrades.push(this.generateTrade(i)); } },
+
+        generateTrade(offset = 0) {
+          const side = Math.random() > 0.5 ? 'cap' : 'prot';
+          const sizes = ['$500', '$1K', '$2.5K', '$5K', '$10K', '$25K'];
+          const price = side === 'cap' ? (this.livePrices.cap + (Math.random() - 0.5) * 0.005).toFixed(3) : (this.livePrices.prot + (Math.random() - 0.5) * 0.005).toFixed(3);
+          const mins = offset * 2 + Math.floor(Math.random() * 3);
+          return { side, size: sizes[Math.floor(Math.random() * sizes.length)], price, time: mins === 0 ? 'now' : mins + 'm' };
+        },
+
+        startPriceTicker() {
+          setInterval(() => {
+            if (this.settled) return;
+            this.prevPrices = { ...this.livePrices };
+            const capDrift = (this.market.baseCap - this.livePrices.cap) * 0.02 + (Math.random() - 0.5) * 0.003;
+            const protDrift = (this.market.baseProt - this.livePrices.prot) * 0.02 + (Math.random() - 0.5) * 0.003;
+            this.livePrices.cap = parseFloat(Math.max(0.85, Math.min(0.95, this.livePrices.cap + capDrift)).toFixed(4));
+            this.livePrices.prot = parseFloat(Math.max(0.05, Math.min(0.15, this.livePrices.prot + protDrift)).toFixed(4));
+            this.capChange = this.livePrices.cap - this.prevPrices.cap;
+            this.protChange = this.livePrices.prot - this.prevPrices.prot;
+            if (this.capChange !== 0) { this.capFlash = this.capChange > 0 ? 'flash-up' : 'flash-down'; setTimeout(() => this.capFlash = '', 400); }
+            if (this.protChange !== 0) { this.protFlash = this.protChange > 0 ? 'flash-up' : 'flash-down'; setTimeout(() => this.protFlash = '', 400); }
+            this.lastUpdate = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          }, 2000 + Math.random() * 1000);
+        },
+
+        startTradeTicker() {
+          setInterval(() => {
+            if (this.settled || Math.random() < 0.4) return;
+            const newTrade = this.generateTrade(0); newTrade.time = 'now';
+            this.recentTrades.unshift(newTrade);
+            this.recentTrades = this.recentTrades.slice(0, 20).map((t, i) => i === 0 ? t : { ...t, time: (i * 2) + 'm' });
+          }, 3000 + Math.random() * 4000);
+        },
+
+        connect() { this.connected = true; },
+        disconnect() { this.connected = false; this.showProfile = false; this.flowType = null; this.closeMode = null; },
+
+        switchMarket(idx) {
+          if (idx === this.marketIdx) return;
+          this.marketIdx = idx;
+          this.flowType = null;
+          this.closeMode = null;
+          this.amount = '';
+          this.closeAmount = '';
+          this.settled = false;
+          this.winner = null;
+          this.loadMarket();
+          this.generateInitialTrades();
+        },
+
+        // Chart scaling - full 0-1 range
+        scaleY(val) { return 160 - (val * 160); },
+
+        get capLinePath() { return this.chartHistory.map((p, i) => `${i === 0 ? 'M' : 'L'} ${i * 17.4} ${this.scaleY(p.cap)}`).join(' ') + ` L 540 ${this.scaleY(this.livePrices.cap)}`; },
+        get protLinePath() { return this.chartHistory.map((p, i) => `${i === 0 ? 'M' : 'L'} ${i * 17.4} ${this.scaleY(p.prot)}`).join(' ') + ` L 540 ${this.scaleY(this.livePrices.prot)}`; },
+        get capAreaPath() { return this.capLinePath + ' L 540 160 L 0 160 Z'; },
+        get protAreaPath() { return this.protLinePath + ' L 540 160 L 0 160 Z'; },
+
+        get market() { return this.markets[this.marketIdx]; },
+        get capReturnPercent() { return ((1 / this.livePrices.cap) - 1) * 100; },
+        get capApy() {
+          const periodReturn = (1 / this.livePrices.cap) - 1;
+          return (Math.pow(1 + periodReturn, 365 / this.daysRemaining) - 1) * 100;
+        },
+        get protMultiple() { return Math.round(1 / this.livePrices.prot); },
+        get currentPrice() { return this.flowType === 'capacity' ? this.livePrices.cap : this.livePrices.prot; },
+        get numAmount() { return parseFloat(this.amount) || 0; },
+        get cost() { return this.numAmount * this.currentPrice; },
+        get canAfford() { return this.cost > 0 && this.cost <= this.balance; },
+        get triggerMet() { return parseInt(this.storm.cat) >= 3 && this.storm.landed && parseFloat(this.storm.pcs) >= 5; },
+
+        get hasPositions() {
+          return this.positions[this.market.id + '-capacity'] || this.positions[this.market.id + '-protection'];
+        },
+
+        get totalPositionValue() {
+          let total = 0;
+          const capPos = this.positions[this.market.id + '-capacity'];
+          const protPos = this.positions[this.market.id + '-protection'];
+          if (capPos) total += capPos.amount * this.livePrices.cap;
+          if (protPos) total += protPos.amount * this.livePrices.prot;
+          return total;
+        },
+
+        get capPnl() {
+          const pos = this.positions[this.market.id + '-capacity']; if (!pos) return { pnl: 0, pnlPercent: 0 };
+          const currentValue = pos.amount * this.livePrices.cap;
+          const pnl = currentValue - pos.cost;
+          return { pnl, pnlPercent: (pnl / pos.cost) * 100 };
+        },
+
+        get protPnl() {
+          const pos = this.positions[this.market.id + '-protection']; if (!pos) return { pnl: 0, pnlPercent: 0 };
+          const currentValue = pos.amount * this.livePrices.prot;
+          const pnl = currentValue - pos.cost;
+          return { pnl, pnlPercent: (pnl / pos.cost) * 100 };
+        },
+
+        get closePosition() {
+          if (!this.closeMode) return null;
+          return this.positions[this.market.id + '-' + this.closeMode];
+        },
+
+        get closePrice() {
+          return this.closeMode === 'capacity' ? this.livePrices.cap : this.livePrices.prot;
+        },
+
+        get closeNumAmount() { return parseFloat(this.closeAmount) || 0; },
+
+        get closeProceeds() { return this.closeNumAmount * this.closePrice; },
+
+        get closePnl() {
+          if (!this.closePosition || this.closeNumAmount <= 0) return 0;
+          const avgCost = this.closePosition.avgPrice * this.closeNumAmount;
+          return this.closeProceeds - avgCost;
+        },
+
+        get canClose() {
+          return this.closeNumAmount > 0 && this.closeNumAmount <= (this.closePosition?.amount || 0);
+        },
+
+        get hasSettleablePositions() {
+          if (!this.settled) return false;
+          const winningKey = this.market.id + '-' + this.winner;
+          return !!this.positions[winningKey];
+        },
+
+        openPosition(type) {
+          if (!this.connected) {
+            this.pendingFlow = type;
+            this.showConnectPrompt = true;
+          } else {
+            this.closeMode = null;
+            this.closeAmount = '';
+            this.flowType = this.flowType === type ? null : type;
+            this.amount = '';
+          }
+        },
+
+        startClose(type) {
+          this.flowType = null;
+          this.amount = '';
+          this.closeMode = type;
+          this.closeAmount = '';
+        },
+
+        confirmBuy() {
+          if (!this.canAfford) return;
+          const key = this.market.id + '-' + this.flowType;
+          const existing = this.positions[key] || { amount: 0, cost: 0, avgPrice: 0 };
+          const newAmount = existing.amount + this.numAmount;
+          const newCost = existing.cost + this.cost;
+          this.positions[key] = { side: this.flowType, amount: newAmount, cost: newCost, avgPrice: newCost / newAmount };
+          this.balance -= this.cost;
+          this.lastTrade = { type: 'buy', side: this.flowType, tokens: this.numAmount, cost: this.cost };
+          this.recentTrades.unshift({ side: this.flowType === 'capacity' ? 'cap' : 'prot', size: '$' + (this.cost / 1000).toFixed(0) + 'K', price: this.currentPrice.toFixed(3), time: 'now' });
+          this.flowType = null; this.amount = ''; this.showSuccess = true;
+        },
+
+        confirmClose() {
+          if (!this.canClose) return;
+          const key = this.market.id + '-' + this.closeMode;
+          const pos = this.positions[key];
+          const proceeds = this.closeProceeds;
+          const pnl = this.closePnl;
+
+          const remainingAmount = pos.amount - this.closeNumAmount;
+          if (remainingAmount <= 0) {
+            delete this.positions[key];
+          } else {
+            const remainingCost = pos.avgPrice * remainingAmount;
+            this.positions[key] = { ...pos, amount: remainingAmount, cost: remainingCost };
+          }
+
+          this.balance += proceeds;
+          this.lastTrade = { type: 'sell', side: this.closeMode, amount: this.closeNumAmount, proceeds, pnl };
+          this.recentTrades.unshift({ side: this.closeMode === 'capacity' ? 'cap' : 'prot', size: '$' + (proceeds / 1000).toFixed(0) + 'K', price: this.closePrice.toFixed(3), time: 'now' });
+          this.closeMode = null; this.closeAmount = ''; this.showSuccess = true;
+        },
+
+        claimWinnings() {
+          const winningKey = this.market.id + '-' + this.winner;
+          const pos = this.positions[winningKey];
+          if (pos) {
+            this.balance += pos.amount;
+            this.lastTrade = { type: 'claim', side: this.winner, amount: pos.amount, proceeds: pos.amount, pnl: pos.amount - pos.cost };
+            delete this.positions[winningKey];
+            this.showSuccess = true;
+          }
+        },
+
+        handleSettle() {
+          this.settled = true;
+          this.winner = this.triggerMet ? 'protection' : 'capacity';
+          if (this.winner === 'protection') {
+            this.livePrices = { cap: 0, prot: 1 };
+          } else {
+            this.livePrices = { cap: 1, prot: 0 };
+          }
+        },
+
+        handleReset() {
+          this.settled = false;
+          this.winner = null;
+          this.storm = { name: '', cat: 0, landed: false, pcs: '' };
+          this.loadMarket();
+        }
+      };
+    }
+  </script>
+</body>
+</html>
